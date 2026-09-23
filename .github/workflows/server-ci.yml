@@ -1,0 +1,28 @@
+name: server-ci
+
+on:
+  push:
+    branches: [main]
+    paths: ["server/**", ".github/workflows/server-ci.yml"]
+  pull_request:
+    paths: ["server/**", ".github/workflows/server-ci.yml"]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+          cache-dependency-path: server/pom.xml
+      # Unit tests + Testcontainers (Docker is available on ubuntu-latest runners).
+      - name: Build and test
+        run: mvn -B verify
+      - name: Build image
+        run: docker build -t cardworks:ci .

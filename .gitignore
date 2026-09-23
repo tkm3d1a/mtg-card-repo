@@ -1,1 +1,14 @@
-notes/default-cards-20240724090714.json
+# Secrets
+.env
+
+# Build output
+target/
+*.class
+
+# IDE
+.idea/
+*.iml
+
+# Large local data (Scryfall bulk dumps etc.)
+data/
+legacy/notes/default-cards-*.json

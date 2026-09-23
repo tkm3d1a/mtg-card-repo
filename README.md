@@ -1,52 +1,85 @@
-# MTG Card Repo Project
+# Cardworks — MTG Collection Tracker
 
-**FUTURE LOGO GOES HERE**
+A self-hosted Magic: The Gathering collection tracker where **camera scanning is the main way
+cards get in**. Point a phone at a card's collector-info line, resolve it against a local
+Scryfall mirror, confirm, done. Manual entry and CSV import go through the same pipeline.
 
-This project is born out of a need for a way to store and track card information for Magic The Gathering.  It will *eventually* consist of a full stack web application where a user can log on and input any card with a Collector number and Set letter.  A user will also be able to view their collection, view the pricing of their collection, and export their collection in various methods for either importing into other various tools (such as Archidekt) or just for personal storage.
+This is a ground-up rewrite of the original `mtg-card-repo` project. The old code is kept
+under [`legacy/`](legacy/) for reference only.
 
-## Whats implemented so far
+## Design docs
 
-### Features currently completed
+Read these before changing the data model or the resolve pipeline:
 
-- Import of bulk [Scryfall](https://scryfall.com/docs/api) card data either one by one or by file import
-  - Tested size limitation of 100MB files maximum
-  - Refer to [Scryfall](https://scryfall.com/docs/api) API documentation on structure of data to be imported
-- Register of unique users
-  - Password storage prepped but not complete (ony stored as clear text currently)
-  - No verification or simple form for registering yet
-- Addition of cards by user
-  - Single card upload or multiple card upload
-  - Multiple card upload must follow the format of the file seen in `/raw_data/opened-cards.csv`
-  - No tested size limitation currently (Small sample size of ~1k cards currently)
-  - As cards are added, if the [Scryfall](https://scryfall.com/docs/api) data does not allready exist, it is fetched directly from [Scryfall](https://scryfall.com/docs/api) and added to the Bulk card database
-    - This may cause limitations as the [Scryfall](https://scryfall.com/docs/api) API is *soft* rate limited and can return HTTP 429 response codes
-    - Currently no artifical wait is injected but could be to remove this concern at the cost of import time
+- [`docs/cardworks-prd-v1.md`](docs/cardworks-prd-v1.md) — product requirements, API surface, milestones
+- [`docs/data-model-decisions.md`](docs/data-model-decisions.md) — every data-model decision and its rationale
+- [`docs/reference/V1__initial_schema.mariadb.sql`](docs/reference/V1__initial_schema.mariadb.sql) — original MariaDB reference DDL.
+  The live schema is the Postgres port in [`server/src/main/resources/db/migration`](server/src/main/resources/db/migration).
 
-### Current Limitations
+## Repository layout
 
-Currently, only the backend is implemented in this version.  All calls and setups have been tested using [Postman](https://www.postman.com/) with local environment variables set.  The DB is created on every session as well using [Spring JPA tools](https://spring.io/projects/spring-data-jpa).  The DB is also currently based in a local Proxmox instance and running on an LXC template of a MySQL DB, that is based off of MariaDB 10.x.  Plans are to switch to a production DB in the future for final deployment.
+```
+server/            Spring Boot 4 modular monolith (Java 25)
+  src/main/java/com/tkforgeworks/cardworks/
+    reference/     Scryfall mirror: sets, printings, faces, prices, refresh log
+    ingest/        resolve → confirm → commit pipeline, sessions, ingest events
+    collection/    per-copy ownership, browse/search, export
+    valuation/     daily valuation rollup, windows, movers
+    auth/          accounts, bcrypt, JWT
+    common/        shared kernel (enums, text normalization, config properties)
+  src/main/resources/db/migration/   Flyway migrations (own the schema)
+docs/              PRD + data-model decisions
+raw_data/          sample CSVs; opened-cards.csv is the CSV-import test corpus
+legacy/            previous implementation (not built)
+compose.yaml       app + Postgres for the homelab
+```
 
-## Future goals for next steps
+Modules talk to each other only through public services. Package-level docs
+(`package-info.java`) describe what each module owns.
 
-- Frontend
-  - Build front end using a React framework
-  - Allows possible expansion to a Native application as well
-  - Nothing is locked down currently on this front besides at a minimum a Web based access point
-- Backend
-  - Add features to view card data for a specific user
-    - Currently only two export methods that are not very cean (`JSON` return and `CSV` file download, of only a single format)
-  - Allow a user to search through their existing collection
-  - Allow a user to directly update the quantity of cards in their collection
-  - ???
-- DB
-  - Switch to a more cohesive solution, possibly restructre where data is stored and accessed
-  - Improve security on users that can/can't write to the DB
-  - Build configurations to allow for switching from `Test` to `Production` databases
-- Public deployment
-  - Plan is to self host a final endpoint
-  - Must be investigated on security risks and how to isolate
-  - ???
-- Code Base imporvements
-  - Need to clean up and refactor code that won't be used in final version
-  - Lots of restructuring possibly
-  - Add testing to allow faster devolpment of future upgrades/changes
+## Running locally
+
+Requirements: JDK 25, Maven 3.9+, Docker (for Testcontainers and Compose).
+
+```bash
+# Build and test (the Testcontainers tests are skipped automatically without Docker)
+cd server && mvn verify
+
+# Full stack via Docker Compose
+cp .env.example .env    # then set DB_PASSWORD and JWT_SECRET
+docker compose up -d --build
+curl http://localhost:8080/actuator/health
+```
+
+To run the app from your IDE against a local database, start only the DB
+(`docker compose up -d db` with the `ports` block uncommented) and run
+`CardworksApplication`. It defaults to `jdbc:postgresql://localhost:5432/cardworks`.
+
+## Configuration
+
+Everything is set through environment variables:
+
+| Variable | Purpose |
+|---|---|
+| `DB_URL`, `DB_USER`, `DB_PASSWORD` | Postgres connection |
+| `JWT_SECRET` | HS256 signing key for bearer tokens |
+| `CARDWORKS_*` | Overrides any `cardworks.*` property in `application.yml` (resolve thresholds, refresh cron, Scryfall pacing, …) |
+
+Metrics are served at `/actuator/prometheus` for Grafana/Prometheus scraping.
+
+## Backups
+
+The reference side (sets, printings, faces) can be rebuilt from Scryfall at any time. The
+collection side (`app_user`, `card_copy`, `scan_session`, `ingest_event`) **cannot be rebuilt**,
+so back up the Postgres volume. For example, with a nightly host cron:
+
+```bash
+docker compose exec -T db pg_dump -U cardworks -Fc cardworks > backups/cardworks-$(date +%F).dump
+```
+
+## Status
+
+Milestone **M0 (scaffold)** is in place: project layout, module packages, Postgres schema
+as Flyway V1, Compose, CI, and Testcontainers wiring. Next up is **M1**: the streaming
+Scryfall bulk seed, nightly upsert refresh, and admin trigger. See the milestone list in
+the PRD (§13).
