@@ -47,7 +47,8 @@ to verify or recover that key.
 - Art-hash recognition for pre-1998 / symbol-less cards (Alpha/Beta/Unlimited out of scope).
 - Deck building, wishlists, trades (schema extension points reserved).
 - OIDC/Keycloak, roles, email flows (password auth only; schema keeps options open).
-- Non-Scryfall price sources (model supports them; no integration built).
+- Non-Scryfall price sources beyond the tcgcsv TCGplayer feed (see `data-model-decisions.md`
+  §7, "TCGplayer feed"); Card Kingdom, Cardmarket etc. slot in the same way later.
 - Public internet exposure hardening (homelab LAN/VPN assumption; don't preclude it).
 - iOS polish — Flutter targets both, Android is the tested platform.
 
@@ -338,5 +339,5 @@ contracts + fixtures from M2 onward.
 - Verifier scoring function exact weights — start with config defaults, tune from
   `ingest_event` data.
 - Set-symbol classifier (Tier 2/3 enabler; Keyrune vectors as reference set) — future.
-- Second price source integration; realized-gains reporting; decks/wishlists; storage
+- Third price source integration; realized-gains reporting; decks/wishlists; storage
   locations; OIDC. All have reserved extension points per `data-model-decisions.md` §14.

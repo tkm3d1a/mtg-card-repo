@@ -16,6 +16,7 @@ public record CardworksProperties(
         @DefaultValue Resolve resolve,
         @DefaultValue Scryfall scryfall,
         @DefaultValue Refresh refresh,
+        @DefaultValue Tcgcsv tcgcsv,
         @DefaultValue Auth auth) {
 
     /** Resolve banding (PRD §7.2). Expect tuning from ingest_event data. */
@@ -38,6 +39,21 @@ public record CardworksProperties(
             @DefaultValue("true") boolean enabled,
             @DefaultValue("0 0 4 * * *") String cron,
             @DefaultValue("./data/bulk") Path workDir) {
+    }
+
+    /**
+     * Daily TCGplayer prices from tcgcsv.com ({@code price_snapshot} source TCGPLAYER).
+     * tcgcsv asks for one sync a day, spaced requests and an identifying User-Agent.
+     * Category 1 is Magic; 3 is Pokemon.
+     */
+    public record Tcgcsv(
+            @DefaultValue("true") boolean enabled,
+            @DefaultValue("0 30 4 * * *") String cron,
+            @DefaultValue("https://tcgcsv.com") URI baseUrl,
+            @DefaultValue("1") int categoryId,
+            @DefaultValue("150ms") Duration requestSpacing,
+            @DefaultValue("30s") Duration requestTimeout,
+            @DefaultValue("cardworks/0.1 (self-hosted collection tracker)") String userAgent) {
     }
 
     /** Password auth + stateless JWT (PRD §9). */

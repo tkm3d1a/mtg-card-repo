@@ -63,6 +63,7 @@ Everything is set through environment variables:
 |---|---|
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | Postgres connection |
 | `JWT_SECRET` | HS256 signing key for bearer tokens |
+| `CARDWORKS_TCGCSV_ENABLED`, `CARDWORKS_TCGCSV_CRON` | Daily TCGplayer price sync from tcgcsv.com (on by default, 04:30 daily) |
 | `CARDWORKS_*` | Overrides any `cardworks.*` property in `application.yml` (resolve thresholds, refresh cron, Scryfall pacing, …) |
 
 Metrics are served at `/actuator/prometheus` for Grafana/Prometheus scraping.
@@ -83,3 +84,9 @@ Milestone **M0 (scaffold)** is in place: project layout, module packages, Postgr
 as Flyway V1, Compose, CI, and Testcontainers wiring. Next up is **M1**: the streaming
 Scryfall bulk seed, nightly upsert refresh, and admin trigger. See the milestone list in
 the PRD (§13).
+
+Ahead of M3, the **daily TCGplayer price sync** from tcgcsv.com is in
+`reference/tcgcsv`: it writes `TCGPLAYER` price snapshots for owned cards. It needs
+`card_printing.tcgplayer_id` / `tcgplayer_etched_id` (Flyway V2), which the M1 seed must
+fill from Scryfall's fields of the same name; until then it finds nothing to price and
+makes no requests.

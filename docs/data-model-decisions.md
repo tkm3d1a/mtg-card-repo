@@ -123,6 +123,27 @@ future price feeds additive rows, not schema changes. Scryfall is the default da
 for spot value). **Never blend sources into one chart series** — same printing, same
 day, two sources can legitimately disagree, and the disagreement is information.
 
+**TCGplayer feed (added Dec 2026).** The second source is
+[tcgcsv.com](https://tcgcsv.com), a free daily mirror of the TCGplayer catalog and price
+API (rebuilt ~20:00 UTC; no key, no sign-up). The TCGplayer API itself and Cardmarket's
+API are closed to new developers. Mechanics:
+- Join key: `card_printing.tcgplayer_id` / `tcgplayer_etched_id` (V2 migration), filled
+  from the same-named Scryfall bulk fields by the reference seed. TCGplayer subtype
+  `Normal` → NONFOIL, `Foil` → FOIL; ETCHED uses the separate etched product only (the
+  regular product's Foil price is not an etched price).
+- Rows: `source = TCGPLAYER`, `currency = USD`, `amount` = market price,
+  `captured_date` = the tcgcsv build's UTC date. Owned pairs only, same as Scryfall.
+- Runs are `bulk_refresh_log` rows with `bulk_type = tcgcsv_prices` and the build date as
+  `source_file_date`; a build with a SUCCESS row is not fetched again.
+- Etiquette (tcgcsv FAQ): check `last-updated.txt` first, once a day, spaced requests,
+  identifying User-Agent, well under 10k requests/day. A Magic sync is ~1 request per
+  TCGplayer group, a few hundred total. No sync at all while nothing owned has an id.
+- Scryfall's `usd` is also TCGplayer-derived, so the two series usually agree; the
+  TCGplayer series adds etched coverage and a direct productId join. Keep them separate
+  per the rule above.
+- Not covered: per-condition prices, graded prices, sold comps (paid APIs only), and
+  sealed product (TCGplayer has it, but the model has no sealed entity yet).
+
 **Refresh mechanics.** The nightly job iterates the *collection* (`SELECT DISTINCT
 printing_id, finish FROM card_copy`), not the card universe, and reads prices from the
 already-downloaded Scryfall bulk file — zero per-card API calls, zero rate-limit
