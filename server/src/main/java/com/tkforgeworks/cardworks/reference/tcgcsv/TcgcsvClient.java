@@ -22,7 +22,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Thin client for the three tcgcsv endpoints the price sync needs. Requests are spaced by
+ * Thin client for the tcgcsv endpoints the price sync needs. Requests are spaced by
  * {@code cardworks.tcgcsv.request-spacing} and carry {@code cardworks.tcgcsv.user-agent}.
  * Not thread-safe by design: the sync is a single sequential job.
  */
@@ -38,6 +38,7 @@ public class TcgcsvClient {
 
     private static final TypeReference<TcgcsvEnvelope<TcgcsvGroup>> GROUPS = new TypeReference<>() { };
     private static final TypeReference<TcgcsvEnvelope<TcgcsvPrice>> PRICES = new TypeReference<>() { };
+    private static final TypeReference<TcgcsvEnvelope<TcgcsvProduct>> PRODUCTS = new TypeReference<>() { };
 
     private final CardworksProperties.Tcgcsv config;
     private final JsonMapper json;
@@ -63,6 +64,10 @@ public class TcgcsvClient {
 
     public List<TcgcsvGroup> groups(int categoryId) {
         return results(get("/tcgplayer/" + categoryId + "/groups"), GROUPS);
+    }
+
+    public List<TcgcsvProduct> products(int categoryId, int groupId) {
+        return results(get("/tcgplayer/" + categoryId + "/" + groupId + "/products"), PRODUCTS);
     }
 
     public List<TcgcsvPrice> prices(int categoryId, int groupId) {

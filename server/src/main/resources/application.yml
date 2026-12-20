@@ -55,12 +55,14 @@ cardworks:
     cron: "0 0 4 * * *"
     work-dir: ${CARDWORKS_REFRESH_WORK_DIR:./data/bulk}
   tcgcsv:
-    # Daily TCGplayer market prices for owned cards (price_snapshot source TCGPLAYER).
+    # Daily TCGplayer market prices for owned cards and sealed product (source TCGPLAYER),
+    # plus the sealed catalog (sealed_product), which Scryfall doesn't carry.
     # tcgcsv rebuilds around 20:00 UTC; this runs after the Scryfall refresh.
     enabled: true
     cron: "0 30 4 * * *"
     base-url: https://tcgcsv.com
     category-id: 1
+    sealed-catalog: true
     request-spacing: 150ms
     request-timeout: 30s
     user-agent: cardworks/0.1 (self-hosted collection tracker)

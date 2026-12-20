@@ -21,7 +21,7 @@ class TcgcsvClientTest {
     @BeforeEach
     void start() throws Exception {
         server = new FakeTcgcsv();
-        var tcgcsv = new CardworksProperties.Tcgcsv(true, "0 30 4 * * *", server.baseUrl(), 1,
+        var tcgcsv = new CardworksProperties.Tcgcsv(true, "0 30 4 * * *", server.baseUrl(), 1, true,
                 Duration.ZERO, Duration.ofSeconds(5), "cardworks-test/1.0");
         var properties = new CardworksProperties(null, null, null, tcgcsv, null);
         client = new TcgcsvClient(properties, JsonMapper.builder().build());
@@ -53,7 +53,8 @@ class TcgcsvClientTest {
                 """);
 
         assertThat(client.lastUpdated()).isEqualTo(Instant.parse("2026-12-13T20:05:46Z"));
-        assertThat(client.groups(1)).containsExactly(new TcgcsvGroup(23597, "Dominaria United", "DMU"));
+        assertThat(client.groups(1)).containsExactly(new TcgcsvGroup(23597, "Dominaria United", "DMU",
+                "2022-09-09T00:00:00", "2026-12-01T00:00:00"));
         assertThat(client.prices(1, 23597)).singleElement().satisfies(p -> {
             assertThat(p.productId()).isEqualTo(284032);
             assertThat(p.subTypeName()).isEqualTo("Normal");
@@ -62,6 +63,31 @@ class TcgcsvClientTest {
         });
         assertThat(server.userAgents).containsOnly("cardworks-test/1.0");
         assertThat(client.requestCount()).isEqualTo(3);
+    }
+
+    @Test
+    void readsProductsAndTellsSealedFromSingles() {
+        server.products(1, 23597, """
+                [{"productId":284032,"groupId":23597,"name":"Sheoldred, the Apocalypse","cleanName":"Sheoldred the Apocalypse",
+                  "imageUrl":"https://tcgplayer-cdn.tcgplayer.com/product/284032_200w.jpg","categoryId":1,
+                  "url":"https://www.tcgplayer.com/product/284032","modifiedOn":"2026-11-02T14:10:22.317",
+                  "presaleInfo":{"isPresale":false,"releasedOn":null,"note":null},
+                  "extendedData":[{"name":"Rarity","displayName":"Rarity","value":"M"},
+                                  {"name":"Number","displayName":"Card Number","value":"107"}]},
+                 {"productId":281270,"groupId":23597,"name":"Dominaria United Set Booster Box","cleanName":"Dominaria United Set Booster Box",
+                  "imageUrl":"https://tcgplayer-cdn.tcgplayer.com/product/281270_200w.jpg","categoryId":1,
+                  "url":"https://www.tcgplayer.com/product/281270","modifiedOn":"2026-10-01T00:00:00",
+                  "presaleInfo":{"isPresale":false,"releasedOn":"2022-09-09T00:00:00","note":null},
+                  "extendedData":[{"name":"UPC","displayName":"UPC","value":" 195166181189 "}]}]
+                """);
+
+        var products = client.products(1, 23597);
+
+        assertThat(products).extracting(TcgcsvProduct::isSealed).containsExactly(false, true);
+        assertThat(products.get(1).upc()).isEqualTo("195166181189");
+        assertThat(products.get(0).upc()).isNull();
+        assertThat(TcgcsvDates.date(products.get(1).presaleInfo().releasedOn())).hasToString("2022-09-09");
+        assertThat(TcgcsvDates.instant(products.get(0).modifiedOn())).hasToString("2026-11-02T14:10:22.317Z");
     }
 
     @Test

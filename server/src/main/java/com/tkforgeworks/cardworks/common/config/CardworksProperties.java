@@ -42,7 +42,8 @@ public record CardworksProperties(
     }
 
     /**
-     * Daily TCGplayer prices from tcgcsv.com ({@code price_snapshot} source TCGPLAYER).
+     * Daily TCGplayer prices from tcgcsv.com ({@code price_snapshot} and
+     * {@code sealed_price_snapshot}, source TCGPLAYER), plus the sealed product catalog.
      * tcgcsv asks for one sync a day, spaced requests and an identifying User-Agent.
      * Category 1 is Magic; 3 is Pokemon.
      */
@@ -51,6 +52,7 @@ public record CardworksProperties(
             @DefaultValue("0 30 4 * * *") String cron,
             @DefaultValue("https://tcgcsv.com") URI baseUrl,
             @DefaultValue("1") int categoryId,
+            @DefaultValue("true") boolean sealedCatalog,
             @DefaultValue("150ms") Duration requestSpacing,
             @DefaultValue("30s") Duration requestTimeout,
             @DefaultValue("cardworks/0.1 (self-hosted collection tracker)") String userAgent) {

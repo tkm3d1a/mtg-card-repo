@@ -40,6 +40,10 @@ final class FakeTcgcsv implements AutoCloseable {
         bodies.put("/tcgplayer/" + categoryId + "/groups", envelope(resultsJson));
     }
 
+    void products(int categoryId, int groupId, String resultsJson) {
+        bodies.put("/tcgplayer/" + categoryId + "/" + groupId + "/products", envelope(resultsJson));
+    }
+
     void prices(int categoryId, int groupId, String resultsJson) {
         bodies.put("/tcgplayer/" + categoryId + "/" + groupId + "/prices", envelope(resultsJson));
     }
