@@ -37,7 +37,8 @@ class SchemaMigrationTest {
 
         assertThat(tables).contains(
                 "card_set", "card_printing", "card_face", "price_snapshot", "bulk_refresh_log",
-                "app_user", "scan_session", "ingest_event", "card_copy", "collection_valuation");
+                "app_user", "scan_session", "ingest_event", "card_copy", "collection_valuation",
+                "tcgplayer_group", "sealed_product", "sealed_price_snapshot", "sealed_copy");
     }
 
     @Test
@@ -51,6 +52,12 @@ class SchemaMigrationTest {
     @Test
     void activeCopyIndexIsPartial() {
         assertThat(indexDef("idx_copy_user_active")).contains("WHERE (removed_at IS NULL)");
+        assertThat(indexDef("idx_sealed_copy_user_active")).contains("WHERE (removed_at IS NULL)");
+    }
+
+    @Test
+    void sealedNamesAreTrigramSearchable() {
+        assertThat(indexDef("idx_sealed_name_trgm")).contains("gin", "gin_trgm_ops");
     }
 
     @Test

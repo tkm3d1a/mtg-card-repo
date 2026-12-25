@@ -47,7 +47,8 @@ to verify or recover that key.
 - Art-hash recognition for pre-1998 / symbol-less cards (Alpha/Beta/Unlimited out of scope).
 - Deck building, wishlists, trades (schema extension points reserved).
 - OIDC/Keycloak, roles, email flows (password auth only; schema keeps options open).
-- Non-Scryfall price sources (model supports them; no integration built).
+- Non-Scryfall price sources beyond the tcgcsv TCGplayer feed (see `data-model-decisions.md`
+  §7, "TCGplayer feed"); Card Kingdom, Cardmarket etc. slot in the same way later.
 - Public internet exposure hardening (homelab LAN/VPN assumption; don't preclude it).
 - iOS polish — Flutter targets both, Android is the tested platform.
 
@@ -195,7 +196,11 @@ Rules (apply in order; log every applied correction into `ingest_event.correctio
 
 - Browse/search owned cards: filter by set, name (pg_trgm), color identity, finish,
   rarity; group by printing+finish with counts; per-copy drill-down shows provenance.
-- Current value: latest snapshot per owned (printing, finish) × copy counts.
+- Current value: latest snapshot per owned (printing, finish) × copy counts, plus latest
+  sealed snapshot per owned sealed product × copy counts.
+- Sealed product (boxes, packs, bundles, decks): browse/search the catalog
+  (`sealed_product`, pg_trgm on `name_norm`, UPC lookup), add/remove sealed copies,
+  include them in value, windows and movers. See `data-model-decisions.md` §15.
 - Valuation windows: read `collection_valuation` range scans; expose 7/30/365d change
   and the flow_in/flow_out/market_change attribution per window (daily terms sum).
 - Top movers: price delta over window per owned (printing, finish), both absolute and
@@ -237,6 +242,10 @@ All under `/api`, JSON, JWT bearer auth except `auth/*` and `/actuator/health`.
 | GET `/collection/valuation?window=7d|30d|365d` | series + attribution |
 | GET `/collection/movers?window=&rank=abs|pct` | top movers |
 | GET `/collection/export?format=cardworks|moxfield` | CSV download |
+| GET `/reference/sealed?q=&upc=` | search the sealed catalog |
+| GET `/collection/sealed` | owned sealed items, grouped by product, with current value |
+| POST `/collection/sealed` | add sealed copies `{sealedProductId, count, acquiredPrice?}` |
+| DELETE `/collection/sealed/{id}` | soft-remove (opened/sold), optional `removedPrice` |
 | GET `/reference/printings/{set}/{number}?lang=` | printing + faces (confirm UI data) |
 | GET `/reference/search?name=&set=` | trigram name search |
 | POST `/admin/refresh` / GET `/admin/refresh/status` | trigger + inspect nightly job |
@@ -321,6 +330,7 @@ POST /api/ingest/resolve
   + CSV paths, golden corpus green. Acceptance: `opened-cards.csv` imports; resolve
   contract stable.
 - **M3 — Collection + prices + valuation:** browse/search, snapshots for owned pairs,
+  sealed product endpoints (catalog and pricing already built in `reference/tcgcsv`),
   acquisition stamping, valuation rollup + invariant, windows + movers, export.
 - **M4 — Flutter client:** login, scan screen (ML Kit field extraction for the
   info-line + title + type-line crops), staged auto-confirms, review queue, session
@@ -338,5 +348,5 @@ contracts + fixtures from M2 onward.
 - Verifier scoring function exact weights — start with config defaults, tune from
   `ingest_event` data.
 - Set-symbol classifier (Tier 2/3 enabler; Keyrune vectors as reference set) — future.
-- Second price source integration; realized-gains reporting; decks/wishlists; storage
+- Third price source integration; realized-gains reporting; decks/wishlists; storage
   locations; OIDC. All have reserved extension points per `data-model-decisions.md` §14.

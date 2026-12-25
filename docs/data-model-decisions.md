@@ -16,7 +16,7 @@ Reference schema artifact: `V1__initial_schema.sql` (written for MariaDB 11.4; s
 **Decision.** The model splits into a *reference side* (`card_set`, `card_printing`,
 `card_face`, `price_snapshot`, `bulk_refresh_log`) seeded from Scryfall bulk data, and a
 *collection side* (`app_user`, `card_copy`, `scan_session`, `ingest_event`,
-`collection_valuation`) owned by users.
+`collection_valuation`) owned by users. Sealed product follows the same split (§15).
 
 **Rationale.** The two sides have different lifecycles, backup needs, and write patterns.
 Reference data is re-derivable from Scryfall at any time; collection data is not
@@ -123,6 +123,27 @@ future price feeds additive rows, not schema changes. Scryfall is the default da
 for spot value). **Never blend sources into one chart series** — same printing, same
 day, two sources can legitimately disagree, and the disagreement is information.
 
+**TCGplayer feed (added Dec 2026).** The second source is
+[tcgcsv.com](https://tcgcsv.com), a free daily mirror of the TCGplayer catalog and price
+API (rebuilt ~20:00 UTC; no key, no sign-up). The TCGplayer API itself and Cardmarket's
+API are closed to new developers. Mechanics:
+- Join key: `card_printing.tcgplayer_id` / `tcgplayer_etched_id` (V2 migration), filled
+  from the same-named Scryfall bulk fields by the reference seed. TCGplayer subtype
+  `Normal` → NONFOIL, `Foil` → FOIL; ETCHED uses the separate etched product only (the
+  regular product's Foil price is not an etched price).
+- Rows: `source = TCGPLAYER`, `currency = USD`, `amount` = market price,
+  `captured_date` = the tcgcsv build's UTC date. Owned pairs only, same as Scryfall.
+- Runs are `bulk_refresh_log` rows with `bulk_type = tcgcsv_prices` and the build date as
+  `source_file_date`; a build with a SUCCESS row is not fetched again.
+- Etiquette (tcgcsv FAQ): check `last-updated.txt` first, once a day, spaced requests,
+  identifying User-Agent, well under 10k requests/day. A Magic sync is ~1 request per
+  TCGplayer group, a few hundred total. No sync at all while nothing owned has an id.
+- Scryfall's `usd` is also TCGplayer-derived, so the two series usually agree; the
+  TCGplayer series adds etched coverage and a direct productId join. Keep them separate
+  per the rule above.
+- Not covered: per-condition prices, graded prices, sold comps (paid APIs only). Sealed
+  product is priced by the same feed; see §15.
+
 **Refresh mechanics.** The nightly job iterates the *collection* (`SELECT DISTINCT
 printing_id, finish FROM card_copy`), not the card universe, and reads prices from the
 already-downloaded Scryfall bulk file — zero per-card API calls, zero rate-limit
@@ -224,6 +245,46 @@ Event ↔ copy link is optional both ways (no-match events produce no copy).
 - No storage-location/binder tracking on copies (future trivial column).
 - No fulltext search index yet.
 - No optical foil/condition detection; no art-hash recognition for pre-1998 cards.
+
+---
+
+## 15. Sealed product (added Dec 2026)
+
+**Decision.** Sealed product (booster boxes, packs, bundles, precon decks) is tracked with
+the same two-sided shape as cards, in four tables (Flyway V3):
+- `tcgplayer_group` — TCGplayer's groups (one per set, plus product/promo groups), with
+  `set_code` linked to `card_set` when the abbreviation is a Scryfall set code.
+- `sealed_product` — the catalog. App-generated UUID PK; `tcgplayer_product_id` unique as
+  the feed's join key; `name_norm` (TextNormalizer) with a trigram index for search; `upc`
+  when TCGplayer lists one.
+- `sealed_copy` — one row per physical item, like `card_copy`: `acquired_*` on the copy,
+  soft removal via `removed_at`. **Opening a box is a removal** (it leaves the collection
+  as sealed; its cards come in as card copies).
+- `sealed_price_snapshot` — long-format history like `price_snapshot`, minus `finish`.
+
+**Rationale.** Scryfall has no sealed product, so a printing-keyed table cannot hold it, and
+bolting a nullable `sealed_product_id` onto `price_snapshot`/`card_copy` would weaken their
+NOT NULL FKs and CHECKs for every card row. Separate tables keep each side's invariants
+intact; the rules (row per item, acquisition on the copy, history on the product, never
+blend sources, upsert-only reference data, soft removal) carry over unchanged.
+
+**Catalog source.** tcgcsv product lists, the same feed that prices them. A product is
+sealed when it lists neither `Number` nor `Rarity` in its extended data (every single
+lists both). The daily job re-fetches a group's products only when the group's
+`modifiedOn` changed since its last fetch (`products_synced_modified_on`), so after the
+first full pass it is a handful of extra requests. Catalog rows are never deleted.
+
+**Pricing.** Same daily run as cards, `source = TCGPLAYER`, USD market price, build date.
+`Normal` subtype preferred. When only sealed is owned, prices are fetched for the owned
+items' groups only.
+
+**Valuation (M3).** `collection_valuation.total_value` covers active card copies and
+active sealed copies; the flow/market attribution applies to both the same way. Split
+by kind at query time if the UI wants it; no separate rollup columns.
+
+**Not decided yet.** How sealed gets in (search the catalog by name, scan the UPC barcode
+with the same camera client, or both); whether a removal records a reason
+(opened/sold/traded); MTGJSON as a second sealed catalog (it has contents per product).
 
 ---
 

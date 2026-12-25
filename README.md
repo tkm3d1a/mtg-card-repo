@@ -21,7 +21,8 @@ Read these before changing the data model or the resolve pipeline:
 ```
 server/            Spring Boot 4 modular monolith (Java 25)
   src/main/java/com/tkforgeworks/cardworks/
-    reference/     Scryfall mirror: sets, printings, faces, prices, refresh log
+    reference/     Scryfall mirror (sets, printings, faces, prices, refresh log);
+                   reference/tcgcsv: TCGplayer prices + sealed catalog
     ingest/        resolve → confirm → commit pipeline, sessions, ingest events
     collection/    per-copy ownership, browse/search, export
     valuation/     daily valuation rollup, windows, movers
@@ -63,6 +64,7 @@ Everything is set through environment variables:
 |---|---|
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | Postgres connection |
 | `JWT_SECRET` | HS256 signing key for bearer tokens |
+| `CARDWORKS_TCGCSV_ENABLED`, `CARDWORKS_TCGCSV_CRON`, `CARDWORKS_TCGCSV_SEALEDCATALOG` | Daily TCGplayer price + sealed catalog sync from tcgcsv.com (on by default, 04:30 daily) |
 | `CARDWORKS_*` | Overrides any `cardworks.*` property in `application.yml` (resolve thresholds, refresh cron, Scryfall pacing, …) |
 
 Metrics are served at `/actuator/prometheus` for Grafana/Prometheus scraping.
@@ -83,3 +85,13 @@ Milestone **M0 (scaffold)** is in place: project layout, module packages, Postgr
 as Flyway V1, Compose, CI, and Testcontainers wiring. Next up is **M1**: the streaming
 Scryfall bulk seed, nightly upsert refresh, and admin trigger. See the milestone list in
 the PRD (§13).
+
+Ahead of M3, the **daily TCGplayer sync** from tcgcsv.com is in `reference/tcgcsv`:
+- **Sealed catalog** (Flyway V3): booster boxes, bundles, packs and decks into
+  `sealed_product`, re-fetching only sets TCGplayer changed. Owned sealed items are
+  `sealed_copy` rows; their prices go to `sealed_price_snapshot`.
+- **Card prices**: `TCGPLAYER` snapshots for owned cards. These need
+  `card_printing.tcgplayer_id` / `tcgplayer_etched_id` (Flyway V2), which the M1 seed must
+  fill from Scryfall's fields of the same name; until then no card gets a TCGplayer price.
+
+There are no endpoints for sealed yet; they are listed in the PRD's API table for M3.
